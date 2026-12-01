@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Incident copilot</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#070b16;--ink:#e9eefb;--mut:#8b97b8;--line:#1e2a4a;--card:#0e1629;--ok:#36c38c;--bad:#ff6b6b;--warn:#f5b942;--acc:#6aa6ff;--vio:#b68cff}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1500px;margin:0 auto;padding:18px 22px}
+h1{font-size:22px;margin:0 0 4px}h1 span{color:var(--mut);font-weight:400}.sub{color:var(--mut);margin-bottom:12px}
+svg{width:100%;height:auto;display:block}
+.lbl{font:600 15px ui-sans-serif,system-ui,sans-serif;fill:var(--ink)}.sm{font:12.5px ui-sans-serif,system-ui,sans-serif;fill:var(--mut)}.mono{font:12.5px ui-monospace,Consolas,monospace;fill:#c9d6ff}
+.box{fill:var(--card);stroke:var(--line);stroke-width:1.5}.lane{fill:none;stroke:var(--line);stroke-dasharray:4 6}
+.st{fill:#0b1a30;stroke:#2a4a80;stroke-width:1.5}.st.on{stroke:var(--acc);filter:drop-shadow(0 0 8px rgba(106,166,255,.55))}
+.st.bad{stroke:var(--bad);filter:drop-shadow(0 0 10px rgba(255,107,107,.6))}.st.warn{stroke:var(--warn);filter:drop-shadow(0 0 10px rgba(245,185,66,.6))}.st.ok{stroke:var(--ok);filter:drop-shadow(0 0 10px rgba(54,195,140,.6))}.st.vio{stroke:var(--vio);filter:drop-shadow(0 0 10px rgba(182,140,255,.6))}
+.pkt{filter:drop-shadow(0 0 6px currentColor)}
+#log{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font:13px ui-monospace,Consolas,monospace;color:#c9d6ff;min-height:92px;white-space:pre-wrap}
+#log .ok{color:var(--ok)}#log .warn{color:var(--warn)}#log .bad{color:var(--bad)}#log .mut{color:var(--mut)}#log .vio{color:var(--vio)}#log .acc{color:var(--acc)}
+.wm{position:fixed;right:14px;bottom:10px;color:#2d3a5c;font-size:12px}
+</style></head>
+<body><div class="wrap">
+<h1>Incident copilot <span>· from an alert to a verified fix and a postmortem, with a human on the fix</span></h1>
+<div class="sub">Cloud Monitoring alert → webhook → the copilot (its own Keycloak identity) investigates through the MCP gateway and the LLM door → proposes a rollback → project 1's approval gate holds it until an admin approves → executes, verifies, drafts the postmortem · live timeline in Postgres, streamed to a React UI</div>
+
+<svg viewBox="0 0 1500 640" xmlns="http://www.w3.org/2000/svg" aria-label="architecture">
+  <rect x="20" y="40" width="300" height="440" class="lane" rx="14"/><text x="34" y="30" class="sm">THE SERVICE · namespace demo-apps</text>
+  <rect x="350" y="40" width="420" height="440" class="lane" rx="14"/><text x="364" y="30" class="sm">THE COPILOT · incident.jainosoft.com · namespace incident</text>
+  <rect x="800" y="40" width="680" height="440" class="lane" rx="14"/><text x="814" y="30" class="sm">THE PLATFORM · projects 1 and 2 · people</text>
+
+  <g id="dep"><rect x="40" y="70" width="260" height="96" rx="12" class="st"/><text x="56" y="94" class="lbl">shop-web (Deployment)</text>
+    <text x="56" y="114" class="mono">rev n-1  nginx · healthy</text><text x="56" y="132" class="mono">rev n    + start command needs</text><text x="56" y="148" class="mono">         PAYMENT_API_URL (unset)</text></g>
+  <g id="gcm"><rect x="40" y="186" width="260" height="96" rx="12" class="st"/><text x="56" y="210" class="lbl">Cloud Monitoring</text>
+    <text x="56" y="228" class="sm">policy: restart_count Δ > 1 / min</text><text x="56" y="244" class="sm">in demo-apps (Terraform)</text><text x="56" y="262" class="mono">webhook_tokenauth → /hooks/gcm</text></g>
+  <rect x="40" y="302" width="260" height="70" rx="12" class="box" style="stroke:#f6821f"/><text x="56" y="326" class="lbl">Cloudflare Tunnel</text><text x="56" y="344" class="sm">incident.jainosoft.com · token on the hook</text><text x="56" y="360" class="sm">Keycloak sign-in on the UI</text>
+  <rect x="40" y="392" width="260" height="70" rx="12" class="box"/><text x="56" y="416" class="lbl">drills/bad-deploy.sh</text><text x="56" y="434" class="sm">ships "release 2026.12.1" with a</text><text x="56" y="450" class="sm">CI change-cause annotation</text>
+
+  <rect x="370" y="60" width="380" height="400" rx="14" class="box" style="stroke:#5a4a22"/>
+  <text x="386" y="86" class="lbl" style="fill:#f5c86a">copilot · service-account-copilot</text>
+  <g id="c1"><rect x="386" y="100" width="170" height="54" rx="10" class="st"/><text x="398" y="122" class="lbl">1 · incident</text><text x="398" y="140" class="sm">dedup + cooldown</text></g>
+  <g id="c2"><rect x="566" y="100" width="170" height="54" rx="10" class="st"/><text x="578" y="122" class="lbl">2 · investigate</text><text x="578" y="140" class="sm">read tools, one per step</text></g>
+  <g id="c3"><rect x="566" y="166" width="170" height="54" rx="10" class="st"/><text x="578" y="188" class="lbl">3 · hypothesis</text><text x="578" y="206" class="sm">evidence · confidence</text></g>
+  <g id="c4"><rect x="386" y="166" width="170" height="54" rx="10" class="st"/><text x="398" y="188" class="lbl">4 · propose fix</text><text x="398" y="206" class="sm">rollback / restart only</text></g>
+  <g id="c5"><rect x="386" y="232" width="170" height="54" rx="10" class="st"/><text x="398" y="254" class="lbl">5 · wait for a human</text><text x="398" y="272" class="sm">same call every 8 s</text></g>
+  <g id="c6"><rect x="566" y="232" width="170" height="54" rx="10" class="st"/><text x="578" y="254" class="lbl">6 · verify</text><text x="578" y="272" class="sm">every replica ready</text></g>
+  <g id="c7"><rect x="566" y="298" width="170" height="54" rx="10" class="st"/><text x="578" y="320" class="lbl">7 · postmortem</text><text x="578" y="338" class="sm">blameless, from the timeline</text></g>
+  <rect x="386" y="298" width="170" height="54" rx="10" class="st"/><text x="398" y="320" class="lbl">timeline</text><text x="398" y="338" class="sm">Postgres + NOTIFY → SSE</text>
+  <text x="386" y="384" class="sm">React UI: list, status stepper, clocks (to acknowledge,</text><text x="386" y="400" class="sm">to mitigate), live timeline, postmortem · restart-safe:</text><text x="386" y="416" class="sm">open incidents resume from Postgres</text>
+  <text x="386" y="444" class="mono">no write access of its own · every fix approved</text>
+
+  <g id="mcp"><rect x="820" y="70" width="300" height="150" rx="12" class="st"/><text x="836" y="94" class="lbl">MCP gateway · project 1</text>
+    <text x="836" y="114" class="sm">CEL: mcp-user → read tools;</text><text x="836" y="130" class="sm">mcp-remediator → restart / rollback only</text>
+    <text x="836" y="152" class="mono">list_pods · pod_logs · recent_events</text><text x="836" y="170" class="mono">rollout_history (new)</text><text x="836" y="188" class="mono">rollback_deployment (new, @guarded)</text><text x="836" y="206" class="sm">audit ledger for every call</text></g>
+  <g id="door"><rect x="820" y="236" width="300" height="110" rx="12" class="st"/><text x="836" y="260" class="lbl">LLM door · project 2</text>
+    <text x="836" y="280" class="sm">Gemini 3.8 Flash (pinned) · guards ·</text><text x="836" y="296" class="sm">50k tokens/hour per identity · ledger</text><text x="836" y="318" class="mono">~12k tokens, $0.015 an incident</text></g>
+  <g id="gate"><rect x="1150" y="70" width="310" height="150" rx="12" class="st"/><text x="1166" y="94" class="lbl">approval gate · project 1</text>
+    <text x="1166" y="114" class="sm">APPROVAL REQUIRED: request A-…</text><text x="1166" y="130" class="sm">console.jainosoft.com/approvals/A-…</text>
+    <text x="1166" y="152" class="mono">pending → approved → consumed</text><text x="1166" y="174" class="sm">only an mcp-admin can approve;</text><text x="1166" y="190" class="sm">bound to the exact call</text></g>
+  <g id="admin"><rect x="1150" y="236" width="310" height="110" rx="12" class="st"/><text x="1166" y="260" class="lbl">the on-call admin (alice)</text>
+    <text x="1166" y="280" class="sm">reads the hypothesis + evidence,</text><text x="1166" y="296" class="sm">approves in the console</text><text x="1166" y="318" class="mono">Keycloak · mcp-admin</text></g>
+  <rect x="820" y="362" width="640" height="98" rx="12" class="box"/><text x="836" y="386" class="lbl">what the copilot cannot do</text>
+  <text x="836" y="406" class="sm">run migrations, scale, stop instances (CEL denies) · act outside demo-apps (the server refuses)</text>
+  <text x="836" y="422" class="sm">skip the approval (bound to caller + tool + arguments) · overspend (the door answers 429)</text>
+  <text x="836" y="444" class="mono">least privilege for an agent: it can ask, a person decides</text>
+
+  <path d="M300 118 C330 118 340 234 300 234" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M300 234 C335 234 340 127 386 127" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M736 127 C780 127 780 145 820 145" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M736 193 C780 193 780 290 820 290" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M1120 145 L1150 145" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+  <path d="M1305 220 L1305 236" fill="none" stroke="#2a4a80" stroke-width="1.5"/>
+
+  <circle id="p" class="pkt" r="7" fill="#ff6b6b" style="color:#ff6b6b" cx="-20" cy="-20"/>
+  <g transform="translate(40,510)">
+    <text x="0" y="0" class="sm">MEASURED (recorded run)</text>
+    <text x="0" y="26" class="lbl" id="m1">·</text><text x="0" y="50" class="lbl" id="m2">·</text><text x="0" y="74" class="lbl" id="m3">·</text><text x="0" y="98" class="lbl" id="m4">·</text><text x="0" y="122" class="lbl" id="m5">·</text>
+  </g>
+</svg>
+<div id="log"></div></div>
+<div class="wm">bhavishyajain545 · gcp-ai-incident-copilot</div>
+<script>
+const MEAS = window.MEASURED || ["detect: alert 3 m 52 s after the bad release · acknowledged in 1 s","diagnose: 4 tool calls · hypothesis and rollback proposal in 21 s","fix: approved by an admin → rolled back → 2/2 ready 39 s after the approval","cost: 6 model calls · ~12k tokens · $0.015","safety: the copilot can only ask; every fix waited for a person"];
+MEAS.forEach((t,i)=>{const el=document.getElementById('m'+(i+1)); if(el) el.textContent=t;});
+const log=document.getElementById('log'); function say(c,t){const d=document.createElement('div'); d.className=c; d.textContent=t; log.appendChild(d); while(log.children.length>5) log.removeChild(log.firstChild);}
+const IDS=['dep','gcm','c1','c2','c3','c4','c5','c6','c7','mcp','door','gate','admin']; function st(k,c){document.querySelector('#'+k+' rect').setAttribute('class','st'+(c?' '+c:''));} function clr(){IDS.forEach(k=>st(k,''));}
+const W={dep:[170,118],gcm:[170,234],c1:[471,127],c2:[651,127],c3:[651,193],c4:[471,193],c5:[471,259],c6:[651,259],c7:[651,325],mcp:[970,145],door:[970,290],gate:[1305,145],admin:[1305,290]};
+const p=document.getElementById('p'); const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function move(a,b,ms){return new Promise(res=>{const t0=performance.now(); function f(t){const k=Math.min(1,(t-t0)/ms); const e=k<.5?2*k*k:-1+(4-2*k)*k; p.setAttribute('cx',a[0]+(b[0]-a[0])*e); p.setAttribute('cy',a[1]+(b[1]-a[1])*e); if(k<1) requestAnimationFrame(f); else res();} requestAnimationFrame(f);});}
+function color(c){p.setAttribute('fill',c); p.style.color=c;} function hide(){p.setAttribute('cx',-20); p.setAttribute('cy',-20);}
+async function loop(){clr(); color('#ff6b6b'); st('dep','bad'); say('bad','06:20:33  release 2026.12.1 of shop-web: pods exit "FATAL config: PAYMENT_API_URL is not set" → CrashLoopBackOff'); await sleep(900);
+ await move(W.dep,W.gcm,700); st('gcm','bad'); say('bad','06:24:25  Cloud Monitoring: restart_count Δ 4 > 1 in demo-apps → webhook'); await sleep(700);
+ await move(W.gcm,W.c1,700); st('c1','on'); say('acc','06:24:26  INC-… opened · copilot acknowledged (service-account-copilot)'); await sleep(500);
+ color('#6aa6ff'); await move(W.c1,W.c2,400); st('c2','on');
+ for (const t of ['list_pods → 2 pods, 5 restarts each','pod_logs → FATAL config: PAYMENT_API_URL is not set','rollout_history → the newest revision added that start command; the previous one did not','recent_events → BackOff']) { await move(W.c2,W.mcp,450); st('mcp','ok'); say('ok','tool      '+t); await move(W.mcp,W.c2,450); st('mcp',''); }
+ await move(W.c2,W.door,500); st('door','vio'); await move(W.door,W.c3,500); st('c3','vio'); say('vio','06:24:46  hypothesis: the newest revision needs PAYMENT_API_URL, unset → roll back (confidence high)'); await sleep(900);
+ color('#f5b942'); await move(W.c3,W.c4,400); st('c4','warn'); await move(W.c4,W.mcp,600); await move(W.mcp,W.gate,500); st('gate','warn'); say('warn','gate      APPROVAL REQUIRED: request A-3d0fc4 · console.jainosoft.com/approvals/A-3d0fc4'); await sleep(600);
+ await move(W.gate,W.c5,800); st('c5','warn'); await sleep(400); await move(W.c5,W.admin,900); st('admin','warn'); say('warn','human     the on-call admin reads the evidence and approves'); await sleep(900);
+ color('#36c38c'); await move(W.admin,W.gate,400); st('gate','ok'); await move(W.gate,W.mcp,500); await move(W.mcp,W.dep,900); st('dep','ok'); say('ok','06:28:11  [approved as A-3d0fc4] rolled back to the previous revision'); await sleep(600);
+ await move(W.dep,W.c6,800); st('c6','ok'); say('ok','06:28:29  verified: 2/2 replicas ready → resolved'); await sleep(500);
+ await move(W.c6,W.c7,400); st('c7','vio'); say('vio','postmortem draft: summary, impact, timeline, root cause, detection, resolution, action items'); await sleep(1400); hide(); clr();}
+(async()=>{await sleep(700); while(true){await loop(); await sleep(1500);}})();
+</script></body></html>

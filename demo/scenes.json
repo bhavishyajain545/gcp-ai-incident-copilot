@@ -1,0 +1,37 @@
+[
+  {
+    "title": "Architecture",
+    "start": 0.3,
+    "end": 42.95
+  },
+  {
+    "title": "The bad release",
+    "start": 44.12,
+    "end": 59.89
+  },
+  {
+    "title": "The alert",
+    "start": 60.49,
+    "end": 72.23
+  },
+  {
+    "title": "The investigation",
+    "start": 72.66,
+    "end": 99.57
+  },
+  {
+    "title": "A human decides",
+    "start": 100.36,
+    "end": 119.41
+  },
+  {
+    "title": "Recovery and postmortem",
+    "start": 119.9,
+    "end": 152.16
+  },
+  {
+    "title": "Wrap-up",
+    "start": 152.76,
+    "end": 175.96
+  }
+]

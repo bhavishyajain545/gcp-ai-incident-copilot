@@ -219,7 +219,14 @@ async def propose_and_wait(iid: str, p: Platform, proposal: dict) -> bool:
             await add_event(iid, "approval", "The admin denied the fix", {"result": res[:1000]})
             await update_incident(iid, status="needs_human")
             return False
-        if res.startswith("APPROVAL PENDING") or res.startswith("APPROVAL REQUIRED"):
+        if res.startswith("APPROVAL REQUIRED"):  # the earlier request expired (project 1's TTL); the gate opened a new one
+            m2 = re.search(r"(https?://\S+/approvals/(A-[0-9a-f]+))", res)
+            if m2 and m2.group(2) != aid:
+                url, aid = m2.group(1).rstrip(".,)"), m2.group(2)
+                await update_incident(iid, approval_id=aid, approval_url=url)
+                await add_event(iid, "approval", "The request expired unanswered; a new one is waiting", {"tool": tool, "args": args, "url": url, "approval_id": aid})
+            continue
+        if res.startswith("APPROVAL PENDING"):
             continue
         if not res.startswith("[approved as"):
             await add_event(iid, "error", f"{tool} failed after the approval", {"result": res[:2000]})

@@ -1,0 +1,110 @@
+"""Narrated demo of the incident copilot (python -u demo/scenes.py -> demo/demo.mp4).
+
+Needs: Chrome with --remote-debugging-port=9222 on the DemoProfile, WSL with the drills' venv (~/venvs/p9) and kubectl
+for the cluster, Windows python with playwright (drills/ticket.py), DEMO_EXTRA_PATH with ffmpeg, optional DEMO_CI_URL.
+Precaptured (replayed in a terminal): the blast-radius drill, a pending ticket for the ops-chat scene, the identity
+drill, the ops digest through MCP. Live: the n8n editor, the customer form, the execution view, the approval, ops-chat.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from recorder import Demo
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+PROJECT = "bj-ai-platform"
+DOMAIN = "jainosoft.com"
+INC = f"https://incident.{DOMAIN}"
+CONSOLE = f"https://console.{DOMAIN}"
+CDP_URL = os.environ.get("DEMO_CDP_URL", "http://127.0.0.1:9222")
+CI_URL = os.environ.get("DEMO_CI_URL", "")
+PY = "~/venvs/p9/bin/python"
+
+for p in os.environ.get("DEMO_EXTRA_PATH", "").split(os.pathsep):
+    if p:
+        os.environ["PATH"] = p + os.pathsep + os.environ["PATH"]
+os.chdir(ROOT)
+
+
+def wsl(cmd: str, timeout: int = 900) -> str:
+    root = "/mnt/" + ROOT.drive[0].lower() + ROOT.as_posix()[2:]
+    full = f"source ~/.gcp-env.sh 2>/dev/null; cd {root}; export PY={PY} DOMAIN={DOMAIN}; {cmd}"
+    try:
+        r = subprocess.run(["wsl", "-e", "bash", "-c", full], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        return (r.stdout + r.stderr).strip()
+    except subprocess.TimeoutExpired:
+        return "(timed out)"
+
+
+GIT_BASH = "C:/Program Files/Git/bin/bash.exe"
+DRILL_ENV: dict[str, str] = {}
+
+
+def gbash(cmd: str, timeout: int = 900) -> str:
+    """Run a drill in Git Bash with Windows kubectl and python: WSL's NAT dropped SYNs to Cloudflare (20-30 s connects)."""
+    env = {**os.environ, **DRILL_ENV, "PY": "python", "DOMAIN": DOMAIN, "CTX": "gke_bj-ai-platform_us-central1_ai-platform", "PYTHONIOENCODING": "utf-8"}
+    try:
+        r = subprocess.run([GIT_BASH, "-c", cmd], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, cwd=ROOT, env=env)
+        return (r.stdout + r.stderr).strip()
+    except subprocess.TimeoutExpired:
+        return "(timed out)"
+
+
+def win(args: list[str], timeout: int = 400) -> str:
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, cwd=ROOT)
+        return (r.stdout + r.stderr).strip()
+    except subprocess.TimeoutExpired:
+        return "(timed out)"
+
+
+def secrets() -> dict:
+    out = subprocess.run(f"gcloud secrets versions access latest --secret platform-secrets --project {PROJECT}", shell=True,
+                         capture_output=True, text=True).stdout
+    return json.loads(out[out.index("{"):])
+
+
+def cdp_available() -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(CDP_URL + "/json/version", timeout=2):
+            return True
+    except Exception:
+        return False
+
+
+async def type_cmd(page, cmd: str, type_delay: int = 7, chunk: int = 4) -> None:
+    await page.evaluate("(c) => window.__prompt(c)", "")
+    for i in range(0, len(cmd), chunk):
+        await page.evaluate("(c) => window.__type(c)", cmd[i:i + chunk])
+        await asyncio.sleep(type_delay * chunk / 1000)
+
+
+async def replay(page, steps, spread: float, type_delay: int = 5, hold: float = 2.0) -> None:
+    n = max(len(steps), 1)
+    pause = max(0.4, min(3.0, spread / n / 2))
+    for cmd, out in steps:
+        await type_cmd(page, cmd, type_delay)
+        await asyncio.sleep(pause)
+        await page.evaluate("(o) => window.__output(o)", out)
+        await asyncio.sleep(pause)
+    await asyncio.sleep(hold)
+
+
+NUDGE = ("() => { let d = document.getElementById('demo-nudge'); if (!d) { d = document.createElement('div'); d.id = 'demo-nudge';"
+         " d.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;z-index:9999;background:#070b16;'; document.body.appendChild(d); }"
+         " d.style.background = d.style.background === 'rgb(7, 11, 22)' ? 'rgb(7, 11, 23)' : 'rgb(7, 11, 22)'; return d.style.background; }")
+
+
+def clean(s: str) -> str:
+    return "\n".join(l for l in s.splitlines() if l.strip() and "WARNING" not in l and not l.startswith("{\"level\""))
+
+

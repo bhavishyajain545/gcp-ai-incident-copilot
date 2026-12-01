@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Incident copilot</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="An incident copilot on GKE Autopilot: a Cloud Monitoring alert opens an incident, an agent investigates through the MCP gateway and the LLM door, proposes a rollback that an admin approves, verifies recovery and drafts the postmortem.">
+<style>
+:root{--bg:#070b16;--ink:#e9eefb;--mut:#8b97b8;--line:#1e2a4a;--card:#0e1629;--ok:#36c38c;--bad:#ff6b6b;--warn:#f5b942;--acc:#6aa6ff;--n8n:#ea4b71}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 22px 80px}
+h1{font-size:34px;line-height:1.15;margin:0 0 8px}h1 small{display:block;font-size:17px;color:var(--mut);font-weight:400;margin-top:6px}
+h2{font-size:20px;margin:40px 0 12px;color:#fff}p{margin:8px 0}a{color:var(--acc)}
+code{font:14px ui-monospace,Consolas,monospace;background:#0b1326;padding:1px 6px;border-radius:5px;color:#c9d6ff}
+pre{background:#0b1326;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:auto;font:13.5px ui-monospace,Consolas,monospace;color:#c9d6ff}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.pill{border:1px solid var(--line);border-radius:999px;padding:6px 14px;color:var(--mut)}.pill b{color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card .n{font-size:28px;font-weight:700;color:#fff;letter-spacing:-.5px}.card .l{color:var(--mut);font-size:13px;margin-top:4px}
+iframe{width:100%;aspect-ratio:1500/800;border:1px solid var(--line);border-radius:12px;background:#070b16}
+video,img.shot{width:100%;border-radius:12px;border:1px solid var(--line);background:#000;display:block}
+table{width:100%;border-collapse:collapse;margin:10px 0}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}th{color:var(--mut);font-weight:500;font-size:13px}
+.foot{margin-top:50px;color:var(--mut);font-size:14px;border-top:1px solid var(--line);padding-top:16px}
+@media (max-width:640px){h1{font-size:26px}.wrap{padding:20px 16px 60px}}
+</style></head>
+<body><div class="wrap">
+<h1>Incident copilot<small>from a Cloud Monitoring alert to a verified fix and a postmortem · the agent investigates and asks · a person approves the fix</small></h1>
+<div class="row"><span class="pill"><b>Cloud Monitoring</b> alert + webhook</span><span class="pill"><b>MCP gateway</b> (project 1)</span><span class="pill"><b>approval gate</b> (project 1)</span><span class="pill"><b>LLM door</b> · Gemini 3.8 Flash</span><span class="pill"><b>Keycloak</b> service account</span><span class="pill"><b>Postgres</b> LISTEN/NOTIFY</span><span class="pill"><b>React</b> live timeline</span><span class="pill"><b>Terraform</b></span></div>
+<p>Repo: <a href="https://github.com/bhavishyajain545/gcp-ai-incident-copilot">github.com/bhavishyajain545/gcp-ai-incident-copilot</a> · rebuild: <a href="https://github.com/bhavishyajain545/gcp-ai-incident-copilot/blob/main/REBUILD.md">REBUILD.md</a> · series: <a href="https://bhavishyajain545.github.io/gcp-ai-mcp-gateway/">1 MCP gateway</a> · <a href="https://bhavishyajain545.github.io/gcp-ai-llm-router/">2 LLM router</a> · <a href="https://bhavishyajain545.github.io/gcp-ai-n8n-hub/">3 n8n hub</a></p>
+
+<h2>Demo (narrated)</h2>
+<video controls preload="metadata" poster="poster.webp" src="https://github.com/bhavishyajain545/gcp-ai-incident-copilot/raw/main/demo/demo.mp4"></video>
+
+<h2>Measured on the recorded run</h2>
+<div class="grid">
+<div class="card"><div class="n">5.2 min</div><div class="l">from the bad release to the Cloud Monitoring alert (restart_count, 60 s alignment); the copilot acknowledged in about a second</div></div>
+<div class="card"><div class="n">29 s</div><div class="l">from the alert to a hypothesis with evidence and a rollback proposal (pods, the failing log, rollout history, events)</div></div>
+<div class="card"><div class="n">11 s</div><div class="l">from the admin's approval to every replica ready again (rollback executed through the gated tool, verified by the copilot)</div></div>
+<div class="card"><div class="n">$0.014</div><div class="l">what the copilot spent at the LLM door for the whole incident, postmortem included</div></div>
+<div class="card"><div class="n">0</div><div class="l">fixes the copilot could apply on its own: it holds a role that may only request a restart or rollback; the gate waits for a person</div></div>
+</div>
+
+<h2>How it works</h2>
+<iframe src="architecture.html" title="architecture" loading="lazy"></iframe>
+
+<h2>The loop, step by step</h2>
+<table>
+<tr><th>step</th><th>what happens</th><th>where</th></tr>
+<tr><td>alert</td><td>Terraform-managed policy on <code>kubernetes.io/container/restart_count</code> in demo-apps → <code>webhook_tokenauth</code> channel → <code>/hooks/gcm?token=…</code>; deduplicated, with a cooldown for the alert's own re-notifications</td><td>Cloud Monitoring</td></tr>
+<tr><td>investigate</td><td>as <code>service-account-copilot</code>: <code>list_pods</code>, <code>pod_logs</code>, <code>rollout_history</code> (new: image, command, change-cause per revision), <code>recent_events</code>; one tool per step</td><td>MCP gateway</td></tr>
+<tr><td>hypothesis</td><td>Gemini 3.8 Flash through the door: summary, impact, hypothesis, evidence, confidence, and a proposal or <code>null</code></td><td>LLM door</td></tr>
+<tr><td>approval</td><td><code>rollback_deployment</code> answers <code>APPROVAL REQUIRED: request A-…</code>; the copilot re-sends the same call every 8 s; an admin approves in the console</td><td>project 1 gate</td></tr>
+<tr><td>fix + verify</td><td>the approved call replaces the pod template with the previous revision's; the copilot checks every replica is ready</td><td>MCP gateway</td></tr>
+<tr><td>postmortem</td><td>blameless Markdown from the timeline, for a person to edit</td><td>LLM door</td></tr>
+</table>
+
+<h2>Lessons</h2>
+<table>
+<tr><th>symptom</th><th>cause</th><th>fix</th></tr>
+<tr><td>an empty incident appeared after the fix</td><td>Cloud Monitoring's <code>closed</code> notification went through the "open" path</td><td>a close only annotates the incident it belongs to</td></tr>
+<tr><td>a duplicate incident minutes after recovery</td><td>restart metrics lag the fix; the policy re-notified</td><td>30-minute cooldown per alert key</td></tr>
+<tr><td>rollback would have kept the crash</td><td>a merge patch keeps fields the bad revision added</td><td>JSON patch <code>replace /spec/template</code>, like <code>rollout undo</code></td></tr>
+<tr><td><code>&lt;PERSON&gt;</code> in the postmortem</td><td>the door's guard masks names in answers</td><td>the prompt uses roles, not names</td></tr>
+<tr><td>a resumed incident got 429</td><td>the copilot is one tenant: 50k tokens per hour</td><td>~12k tokens an incident; documented capacity</td></tr>
+</table>
+
+<div class="foot">Built on GKE Autopilot in project bj-ai-platform · <a href="https://github.com/bhavishyajain545/gcp-ai-incident-copilot">source</a></div>
+</div></body></html>

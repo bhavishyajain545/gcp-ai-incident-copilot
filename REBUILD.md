@@ -29,5 +29,11 @@
   cost about 12k tokens. A restart mid-incident resumes it, and a resumed run can hit 429 if the hour is spent.
 - **Names in the postmortem.** The door's response guard masks person names (`<PERSON>`); the prompt asks for roles
   ("the on-call admin") instead.
+- **Approvals expire.** Project 1's requests have a TTL; a request nobody answers expires, and the copilot's next
+  identical call gets `APPROVAL REQUIRED` with a new id. The first version treated that as "still pending" and kept
+  linking the dead request (an admin approving it got 409 "not pending"); the copilot now adopts the renewed request
+  and says so on the timeline.
+- **Demo: a comma list cannot mix CSS and `text=`.** `wait_for_selector("#username, text=Incidents")` fails at once;
+  `locator("#username").or_(locator("text=Incidents"))` waits for either.
 - **Timeline streaming** uses Postgres `LISTEN/NOTIFY` (`incident_events`), so the UI updates the moment the copilot
   writes an event, without polling.
