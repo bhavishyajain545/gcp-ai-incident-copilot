@@ -1,0 +1,8 @@
+.git
+.github
+demo/
+docs/
+terraform/
+web/node_modules
+copilot/static
+**/__pycache__
