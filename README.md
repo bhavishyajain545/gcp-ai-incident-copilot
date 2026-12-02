@@ -1,5 +1,7 @@
 # Incident copilot: from a Cloud Monitoring alert to a verified fix and a postmortem, with a human on the fix
 
+> **Live environment: offline.** The cluster behind this project has been cleaned up; the narrated demo and the docs show it running, and [REBUILD.md](REBUILD.md) recreates it on your own domain.
+
 [![architecture](docs/architecture.png)](demo/demo.mp4)
 
 Fourth project of the AI-platform series, on the same GKE Autopilot cluster as the
